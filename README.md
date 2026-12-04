@@ -14,7 +14,7 @@
 
 <p align="center"><img src="assets/screenshots/demo.gif" alt="The capsule opens into the large panel on hover, then the song changes" width="720"></p>
 
-**Version 1.4.0** · Developer: **Ali Alhumedi** · © 2026 Ali Alhumedi
+**Version 1.5.0** · Developer: **Ali Alhumedi** · © 2026 Ali Alhumedi
 
 [English](#english) · [العربية](#العربية)
 
@@ -144,6 +144,11 @@ The EXE is about 25 MB because it carries the Windows media library (`Windows.Me
 - **Fullscreen** comes from `SHQueryUserNotificationState`: games (D3D) and presentation mode count directly; the "busy" state counts only when the window in front covers its whole screen, because transparent screen-sized overlays (screenshot tools and the like) also raise it.
 - **Tray icon** is a WinForms `NotifyIcon` and comes back by itself after Explorer restarts.
 - **A watch timer** every half second: fullscreen, Windows color, and re-placing the island after display changes.
+
+### What's new in 1.5.0
+
+- **Default cover:** a song with no cover art now shows a record label ("Disc", it spins like a real cover) or a grey tile with a note ("Ribbon" and the capsule), rendered in Blender, instead of a flat grey circle. The island keeps its usual colors for such songs.
+- **Sharper large icon:** the 256 size of the app icon is a 3D render with depth and a soft shadow; the small sizes are unchanged.
 
 ### What's new in 1.4.0
 
@@ -293,6 +298,11 @@ dotnet publish TaskbarMedia/TaskbarMedia.csproj -c Release -r win-x64 --self-con
 - **ملء الشاشة** يُعرف من `SHQueryUserNotificationState`: الألعاب (D3D) ووضع العرض التقديمي يُحسبان مباشرة، أما حالة "مشغول" فلا تُحسب إلا إذا كانت النافذة الأمامية تغطي شاشتها كاملة، لأن الطبقات الشفافة بحجم الشاشة (أدوات التقاط الشاشة ونحوها) ترفعها أيضًا.
 - **أيقونة الـ tray** من `NotifyIcon` (WinForms)، وتعود وحدها بعد إعادة تشغيل Explorer.
 - **مؤقت متابعة** كل نصف ثانية: ملء الشاشة، ولون Windows، وإعادة وضع الجزيرة بعد تغيّر الشاشة.
+
+### الجديد في 1.5.0
+
+- **غلاف افتراضي:** الأغنية التي بلا غلاف تظهر الآن بملصق أسطوانة ("أسطوانة"، يدور كالغلاف الحقيقي) أو بلوحة رمادية عليها نوتة ("شريط" والكبسولة)، مرسومين في Blender، بدل الدائرة الرمادية. وتبقى ألوان الجزيرة المعتادة لهذه الأغاني.
+- **أيقونة كبيرة أوضح:** مقاس 256 من أيقونة التطبيق صار مجسّمًا بعمق وظل ناعم، والمقاسات الصغيرة كما هي.
 
 ### الجديد في 1.4.0
 
