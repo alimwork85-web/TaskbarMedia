@@ -178,7 +178,7 @@ public partial class QuickBar : Window
         bool ribbon = Settings.Style == "Ribbon";
         TitleText.FadeTo(ribbon && state.Artist.Length > 0 && state.Title.Length > 0 ? state.Title + " — " + state.Artist : state.Title);
         ArtistText.FadeTo(state.Artist);
-        Motion.CrossFade(CoverBrush, OldCoverBrush, OldCover, state.Cover);
+        Motion.CrossFade(CoverBrush, OldCoverBrush, OldCover, state.Cover ?? Disc.NoCoverSquare);
         DiscCover.Cover = state.Cover;
         Body.Opacity = state.IsPlaying ? 1 : 0.75;
 

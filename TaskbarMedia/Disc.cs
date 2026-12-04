@@ -2,6 +2,7 @@
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
 namespace TaskbarMedia;
@@ -46,21 +47,8 @@ public sealed class Disc : Grid
     public Disc()
     {
         FlowDirection = FlowDirection.LeftToRight; // the ring always runs clockwise
-        var note = new TextBlock
-        {
-            Text = "",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Opacity = 0.7,
-        };
-        note.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
-        var placeholder = new Grid();
-        placeholder.Children.Add(new Ellipse { Fill = new SolidColorBrush(Color.FromArgb(0x33, 0x80, 0x80, 0x80)) });
-        placeholder.Children.Add(note);
-
         var cover = new Ellipse { Fill = _cover, RenderTransform = _rotate, RenderTransformOrigin = new Point(0.5, 0.5) };
         var face = new Grid();
-        face.Children.Add(placeholder);
         face.Children.Add(cover);
         _oldCover.Fill = _oldCoverBrush; // the previous song's cover, fading out over the new one
         _oldCover.RenderTransform = _rotate;
@@ -73,7 +61,7 @@ public sealed class Disc : Grid
         Children.Add(_ring);
         Children.Add(face);
         Children.Add(_thumb);
-        Loaded += (_, _) => Layout(face, note);
+        Loaded += (_, _) => Layout(face);
 
         foreach (var shape in new Shape[] { _track, _hole })
             shape.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Window), 1) });
@@ -85,7 +73,7 @@ public sealed class Disc : Grid
         _clock.Controller!.Pause();
     }
 
-    private void Layout(Grid face, TextBlock note)
+    private void Layout(Grid face)
     {
         double inset = RingThickness > 0 ? RingThickness + RingGap : 0;
         face.Margin = new Thickness(inset);
@@ -95,7 +83,6 @@ public sealed class Disc : Grid
         _hole.Width = _hole.Height = faceSize * HoleScale;
         _hole.StrokeThickness = 0;
         _thumb.Width = _thumb.Height = RingThickness * 2.5;
-        note.FontSize = faceSize * 0.4;
         BuildVinyl(faceSize);
         DrawRing();
     }
@@ -128,7 +115,21 @@ public sealed class Disc : Grid
         return b;
     }
 
-    public ImageSource? Cover { set => Motion.CrossFade(_cover, _oldCoverBrush, _oldCover, value); }
+    /// <summary>No cover: the record label art; it spins (and stays still with reduced motion) like a real cover.</summary>
+    public ImageSource? Cover { set => Motion.CrossFade(_cover, _oldCoverBrush, _oldCover, value ?? NoCoverDisc); }
+
+    /// <summary>
+    /// Default covers for songs without one (Blender renders, see assets/blender). Display only: ColorExtractor
+    /// never sees them, so the island keeps its no-cover colors.
+    /// </summary>
+    public static readonly ImageSource NoCoverDisc = Art("no-cover-disc.jpg"), NoCoverSquare = Art("no-cover-square.jpg");
+
+    private static ImageSource Art(string name)
+    {
+        var image = new BitmapImage(new Uri("pack://application:,,,/Art/" + name));
+        image.Freeze();
+        return image;
+    }
 
     /// <summary>The hole shows the window's background through the record.</summary>
     public Brush? Hole { set => _hole.Fill = value; }

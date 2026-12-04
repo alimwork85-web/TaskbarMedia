@@ -307,7 +307,7 @@ public partial class NowPlayingPanel : Window
     {
         TitleText.FadeTo(state.Title);
         ArtistText.FadeTo(state.Artist);
-        Motion.CrossFade(CoverBrush, OldCoverBrush, OldCover, state.Cover);
+        Motion.CrossFade(CoverBrush, OldCoverBrush, OldCover, state.Cover ?? Disc.NoCoverSquare);
         DiscCover.Cover = state.Cover;
         UpdateGlass(state.Cover);
         _ = ShowSourceAsync(state.SourceApp);

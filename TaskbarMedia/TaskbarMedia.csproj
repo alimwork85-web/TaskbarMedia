@@ -31,6 +31,8 @@
     <Resource Include="app.ico" />
     <Resource Include="tray-light.ico" />
     <Resource Include="tray-dark.ico" />
+    <Resource Include="Art\no-cover-disc.jpg" />
+    <Resource Include="Art\no-cover-square.jpg" />
     <Resource Include="Fonts\Amiri-Regular.ttf" />
     <Resource Include="Fonts\IBMPlexSansArabic-Regular.ttf" />
     <Resource Include="Fonts\IBMPlexSansArabic-SemiBold.ttf" />

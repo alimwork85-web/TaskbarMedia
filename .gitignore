@@ -14,3 +14,6 @@ backup_*/
 PLAN.md
 PLAN-VISUAL.md
 HANDOFF-VISUAL.md
+
+# Blender renders (intermediate; make_assets.py turns them into the app files)
+assets/blender/out/

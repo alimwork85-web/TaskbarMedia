@@ -27,12 +27,8 @@
                         VerticalAlignment="Center" Cursor="Hand" Background="Transparent"
                         MouseLeftButtonDown="Seek_MouseDown" MouseMove="Seek_MouseMove" MouseLeftButtonUp="Seek_MouseUp" MouseLeave="Disc_MouseLeave"/>
 
-            <!-- "Ribbon" style: a tall strip of the cover, with a music-note placeholder underneath -->
+            <!-- "Ribbon" style: a tall strip of the cover (Disc.NoCoverSquare when the song has none) -->
             <Grid x:Name="SquareCover" Grid.Column="0" Width="120" MinHeight="160">
-                <Border CornerRadius="10" Background="#33808080">
-                    <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="64"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5"/>
-                </Border>
                 <Border CornerRadius="10">
                     <Border.Background>
                         <ImageBrush x:Name="CoverBrush" Stretch="UniformToFill"/>
