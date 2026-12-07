@@ -46,6 +46,7 @@ public sealed class MarqueeText : Panel
         ClipToBounds = true;
         _host.Child = _text;
         _host.RenderTransform = _shift;
+        _host.CacheMode = new BitmapCache();
         Children.Add(_host);
     }
 
@@ -154,6 +155,7 @@ public sealed class MarqueeText : Panel
 
         var t = TimeSpan.Zero;
         var animation = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(animation, 30);
         animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(t)));
         animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(t += Pause)));
         animation.KeyFrames.Add(new EasingDoubleKeyFrame(distance, KeyTime.FromTimeSpan(t += slide), ease));

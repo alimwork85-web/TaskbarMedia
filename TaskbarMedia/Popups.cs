@@ -27,6 +27,9 @@ internal static class Popups
         // reappear as a tiny clipped minimized-size window; restore it first.
         if (Native.IsIconic(hwnd))
             Native.ShowWindow(hwnd, Native.SW_SHOWNOACTIVATE);
+        else if (Native.IsWindowVisible(hwnd) && Native.GetWindowRect(hwnd, out var cur)
+                 && cur.Left == x && cur.Top == y && cur.Right == x + width && cur.Bottom == y + height)
+            return;
 
         Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, x, y, width, height,
             Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);

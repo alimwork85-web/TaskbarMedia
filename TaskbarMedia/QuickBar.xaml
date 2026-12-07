@@ -9,10 +9,17 @@
         UseLayoutRounding="True" FontFamily="{StaticResource UiFont}">
 
     <!-- Outer margin leaves room for the shadow. -->
-    <Border x:Name="Root" Margin="16" CornerRadius="8" Padding="8,6" BorderThickness="1">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.28" Direction="270"/>
-        </Border.Effect>
+    <Grid x:Name="VisualRoot" Margin="16">
+        <Border x:Name="ShadowLayer" IsHitTestVisible="False"
+                CornerRadius="{Binding CornerRadius, ElementName=Root}"
+                Background="{Binding Background, ElementName=Root}"
+                CacheMode="BitmapCache">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.28" Direction="270"/>
+            </Border.Effect>
+        </Border>
+
+        <Border x:Name="Root" CornerRadius="8" Padding="8,6" BorderThickness="1">
 
         <Grid x:Name="Body">
             <Grid.RowDefinitions>
@@ -47,9 +54,30 @@
                 </StackPanel>
 
                 <Button x:Name="PrevButton" Style="{StaticResource IconButton}" Content="&#xF8AC;" Click="Prev_Click"/>
-                <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Content="&#xF5B0;" FontSize="17" Click="PlayPause_Click"/>
+                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Ellipse x:Name="MinimalHalo" Width="34" Height="34" Stroke="{DynamicResource ProgressBrush}"
+                             StrokeThickness="1.5" StrokeDashArray="4 3" Opacity="0.7"
+                             RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False" Visibility="Collapsed">
+                        <Ellipse.RenderTransform>
+                            <RotateTransform x:Name="HaloRotate"/>
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Content="&#xF5B0;" FontSize="17" Click="PlayPause_Click"/>
+                </Grid>
                 <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xF8AD;" Click="Next_Click"/>
             </StackPanel>
+
+            <!-- Brief volume feedback pill on scroll -->
+            <Border x:Name="VolumeHud" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                    CornerRadius="12" Padding="8,4" Background="#CC181818">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="VolumeHudGlyph" FontFamily="{StaticResource IconFont}" FontSize="12"
+                               Foreground="White" VerticalAlignment="Center" Margin="0,0,5,0" Text="&#xE995;"/>
+                    <TextBlock x:Name="VolumeHudText" FontSize="11" FontWeight="SemiBold" Foreground="White"
+                               VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" Text="100%"/>
+                </StackPanel>
+            </Border>
 
             <!-- "Ribbon" style: the bottom edge is the progress line -->
             <Grid x:Name="ProgressLine" Grid.Row="1" Height="3" Margin="10,4,10,0">
@@ -59,5 +87,6 @@
                         Background="{DynamicResource ProgressBrush}"/>
             </Grid>
         </Grid>
-    </Border>
+        </Border>
+    </Grid>
 </Window>

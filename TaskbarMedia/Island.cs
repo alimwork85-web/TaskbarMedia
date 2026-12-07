@@ -19,8 +19,9 @@ internal sealed class Island : IDisposable
     private readonly WinForms.ContextMenuStrip _menu = new() { RightToLeft = WinForms.RightToLeft.Yes };
     private bool _trayLight; // taskbar theme the tray icon was picked for
     private readonly IntPtr _hwnd; // the capsule's window; also receives the hotkey
+    private readonly IntPtr _panelHwnd;
 
-    private readonly DispatcherTimer _guardTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _guardTimer = new() { Interval = TimeSpan.FromMilliseconds(1000) };
     private readonly DispatcherTimer _peekTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly DispatcherTimer _leaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -38,6 +39,7 @@ internal sealed class Island : IDisposable
         _bar = new QuickBar(media);
         _panel = new NowPlayingPanel(media);
         _hwnd = new WindowInteropHelper(_bar).EnsureHandle();
+        _panelHwnd = new WindowInteropHelper(_panel).EnsureHandle();
         HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
 
         _tray = new WinForms.NotifyIcon { Icon = LoadIcon(_trayLight = Theme.IsLight()), Text = "TaskbarMedia", ContextMenuStrip = _menu, Visible = true };
@@ -77,8 +79,8 @@ internal sealed class Island : IDisposable
 
         // Opened by hovering: close again once the pointer has left it for a moment.
         _panel.MouseEnter += (_, _) => _leaveTimer.Stop();
-        _panel.MouseLeave += (_, _) => { if (Settings.PanelOpen == "Hover") _leaveTimer.Start(); };
-        _leaveTimer.Tick += (_, _) => { _leaveTimer.Stop(); if (!_panel.HoldOpen) _panel.ClosePanel(); }; // not under its menu
+        _panel.MouseLeave += (_, _) => { if (Settings.PanelOpen == "Hover" && !Settings.PanelPinned) _leaveTimer.Start(); };
+        _leaveTimer.Tick += (_, _) => { _leaveTimer.Stop(); if (!_panel.HoldOpen && !Settings.PanelPinned) _panel.ClosePanel(); }; // not under its menu
         _panel.Hidden += Update;
 
         _peekTimer.Tick += (_, _) =>
@@ -92,12 +94,39 @@ internal sealed class Island : IDisposable
         _guardTimer.Tick += (_, _) =>
         {
             bool fullscreen = Settings.HideOnFullscreen && IsFullscreenAppRunning();
-            if (fullscreen != _fullscreen)
+            bool changed = fullscreen != _fullscreen;
+            if (changed)
             {
                 _fullscreen = fullscreen;
-                if (fullscreen) _panel.ClosePanel();
+                if (fullscreen) _panel.ClosePanel(instant: true);
             }
-            _bar.RefreshAccent(); // picks up a changed Windows accent color
+            if (changed || (_bar.IsShown && Native.IsIconic(_hwnd)) || (_panel.IsShown && Native.IsIconic(_panelHwnd)))
+                Update(); // re-place only on fullscreen transition or if a popup was minimized
+
+            // Failsafe for layered WPF windows: if MouseLeave was missed, collapse when the cursor is clearly outside.
+            if (_panel.IsShown && !Settings.PanelPinned && Settings.PanelOpen == "Hover"
+                && !_panel.HoldOpen && !_leaveTimer.IsEnabled
+                && Native.GetCursorPos(out var pt) && Native.GetWindowRect(_panelHwnd, out var pr)
+                && (pt.X < pr.Left - 8 || pt.X > pr.Right + 8 || pt.Y < pr.Top - 8 || pt.Y > pr.Bottom + 8))
+            {
+                _leaveTimer.Start();
+            }
+        };
+        _guardTimer.Start();
+
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+
+        _media.Updated += state => _bar.Dispatcher.InvokeAsync(() => Apply(state));
+        ApplyHotkey();
+        Apply(_media.Current);
+    }
+
+    private void OnUserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        _bar.Dispatcher.InvokeAsync(() =>
+        {
+            _bar.RefreshAccent();
             _panel.RefreshAccent();
             if (Theme.IsLight() != _trayLight)
             {
@@ -105,14 +134,11 @@ internal sealed class Island : IDisposable
                 _tray.Icon = LoadIcon(_trayLight = !_trayLight);
                 old?.Dispose();
             }
-            Update(); // also re-places it after display or DPI changes
-        };
-        _guardTimer.Start();
-
-        _media.Updated += state => _bar.Dispatcher.InvokeAsync(() => Apply(state));
-        ApplyHotkey();
-        Apply(_media.Current);
+        });
     }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        _bar.Dispatcher.InvokeAsync(Update);
 
     private void Apply(MediaState state)
     {
@@ -135,14 +161,30 @@ internal sealed class Island : IDisposable
         Update();
     }
 
-    /// <summary>Shows or hides the capsule to match the current state and settings, at its chosen spot.</summary>
+    /// <summary>Shows or hides the capsule (or pinned large panel) to match the current state and settings, at its chosen spot.</summary>
     private void Update()
     {
         bool wanted = Settings.IslandMode == "Always" ? !_toggled : _toggled || _peek;
-        if (_hasSession && wanted && !_fullscreen && !_panel.IsShown)
-            _bar.ShowAt(Anchor(), IsTop);
+        if (_hasSession && wanted && !_fullscreen)
+        {
+            if (Settings.PanelPinned)
+            {
+                _bar.HideBar(instant: true);
+                if (!_panel.IsShown)
+                    _panel.ShowAt(Anchor(), IsTop, new System.Windows.Size(260, 48), activate: false);
+                else
+                    _panel.RepositionAt(Anchor(), IsTop);
+            }
+            else if (!_panel.IsShown)
+            {
+                _bar.ShowAt(Anchor(), IsTop);
+            }
+        }
         else
+        {
             _bar.HideBar(instant: _fullscreen); // a full-screen app gets the screen at once
+            if (_panel.IsShown) _panel.ClosePanel(instant: _fullscreen);
+        }
     }
 
     private static bool IsTop => Settings.Position.StartsWith("Top");
@@ -218,10 +260,50 @@ internal sealed class Island : IDisposable
             ("Always", "دائمًا أثناء التشغيل"), ("TrackChange", "عند تغيير الأغنية فقط"), ("Manual", "يدويًا (الأيقونة أو Ctrl+Alt+M)")));
         _menu.Items.Add(Choice("فتح اللوحة الكبيرة", Settings.PanelOpen, v => Settings.PanelOpen = v,
             ("Hover", "بالتمرير فوق الشريط"), ("Click", "بالضغط على الغلاف")));
-        _menu.Items.Add(Choice("التصميم", Settings.Style, v => { Settings.Style = v; _bar.ApplyStyle(); Update(); },
-            ("Disc", "أسطوانة"), ("Ribbon", "شريط")));
-        _menu.Items.Add(Choice("شكل اللوحة الكبيرة", Settings.PanelShape, v => Settings.PanelShape = v,
-            ("Capsule", "كبسولة"), ("Normal", "عادي")));
+        _menu.Items.Add(Choice("شكل اللوحة الكبيرة", Settings.Style, v =>
+        {
+            Settings.Style = v;
+            if (Settings.BarStyle == "Match") _bar.ApplyStyle();
+            if (_panel.IsShown) { _panel.ApplyStyle(); _panel.ApplyShape(); _panel.RepositionAt(Anchor(), IsTop); }
+            Update();
+        }, ("Disc", "أسطوانة"), ("Ribbon", "شريط"), ("Cassette", "كاسيت دوّار"), ("Wave", "موجة استوديو (نحيف للتثبيت)"), ("Card", "بوستر سينمائي"), ("Minimal", "نبض هادئ")));
+        _menu.Items.Add(Choice("شكل الطي", Settings.BarStyle, v =>
+        {
+            Settings.BarStyle = v;
+            _bar.ApplyStyle();
+            Update();
+        }, ("Match", "تطابق مع اللوحة الكبيرة"), ("Disc", "أسطوانة"), ("Ribbon", "شريط"), ("Minimal", "نبض هادئ")));
+        _menu.Items.Add(Choice("الزوايا", Settings.PanelShape, v =>
+        {
+            Settings.PanelShape = v;
+            _bar.ApplyStyle();
+            if (_panel.IsShown) { _panel.ApplyShape(); _panel.RepositionAt(Anchor(), IsTop); }
+            Update();
+        }, ("Normal", "عادي"), ("Capsule", "كبسولة"), ("Sharp", "هندسي")));
+        _menu.Items.Add(Toggle("تثبيت اللوحة الكبيرة دائماً", Settings.PanelPinned, v =>
+        {
+            Settings.PanelPinned = v;
+            _panel.SyncWindowActivation();
+            if (!v && Settings.PanelOpen == "Hover" && !_panel.IsMouseOver) _leaveTimer.Start();
+            Update();
+        }));
+        _menu.Items.Add(Choice("شريط التقدم", Settings.ProgressStyle, v =>
+        {
+            Settings.ProgressStyle = v;
+            if (_panel.IsShown) { _panel.ApplyStyle(); _panel.RepositionAt(Anchor(), IsTop); }
+        }, ("Squiggle", "موجة حيّة"), ("Line", "خط مستقيم")));
+        _menu.Items.Add(Choice("التفاعل الصوتي", Settings.SpectrumStyle, v =>
+        {
+            Settings.SpectrumStyle = v;
+            if (_panel.IsShown) { _panel.ApplyStyle(); _panel.RepositionAt(Anchor(), IsTop); }
+        }, ("Plasma", "خيط طيف حيّ"), ("Orb", "كرة نبض حيّة"), ("Off", "إيقاف")));
+        _menu.Items.Add(Toggle("كلمات الأغنية المتزامنة", Settings.ShowLyrics, v =>
+        {
+            Settings.ShowLyrics = v;
+            _panel.RefreshLyricsVisibility();
+        }));
+        _menu.Items.Add(Choice("التحكم بالصوت", Settings.VolumeMode, v => { Settings.VolumeMode = v; _panel.RefreshVolume(); },
+            ("Master", "صوت النظام"), ("App", "صوت التطبيق النشط")));
         _menu.Items.Add(Choice("الألوان", Settings.AccentMode, v => { Settings.AccentMode = v; _bar.RefreshAccent(); _panel.RefreshAccent(); },
             ("Album", "من غلاف الأغنية"), ("Windows", "لون ويندوز"), ("Black", "أسود"), ("Glass", "زجاج")));
         _menu.Items.Add(Toggle("إخفاء في وضع ملء الشاشة", Settings.HideOnFullscreen, v => Settings.HideOnFullscreen = v));
@@ -279,6 +361,8 @@ internal sealed class Island : IDisposable
 
     public void Dispose()
     {
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _guardTimer.Stop();
         _peekTimer.Stop();
         if (_hotkeyRegistered) Native.UnregisterHotKey(_hwnd, HotkeyId);

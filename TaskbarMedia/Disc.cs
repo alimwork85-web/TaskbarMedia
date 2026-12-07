@@ -22,6 +22,11 @@ public sealed class Disc : Grid
     private readonly Path _ring = new() { StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
     private readonly Ellipse _hole = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Ellipse _thumb = new() { Opacity = 0, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TranslateTransform _thumbShift = new();
+    private readonly ArcSegment _ringArc = new() { SweepDirection = SweepDirection.Clockwise, IsStroked = true };
+    private readonly PathFigure _ringFigure = new();
+    private readonly PathGeometry _ringGeometry = new();
+    private readonly EllipseGeometry _fullRingGeometry = new();
     private readonly Grid _vinyl = new() { IsHitTestVisible = false }; // grooves, rim and sheen over the cover
     private bool _spinning;
     private bool _thumbShown;
@@ -47,12 +52,16 @@ public sealed class Disc : Grid
     public Disc()
     {
         FlowDirection = FlowDirection.LeftToRight; // the ring always runs clockwise
-        var cover = new Ellipse { Fill = _cover, RenderTransform = _rotate, RenderTransformOrigin = new Point(0.5, 0.5) };
+        var cover = new Ellipse { Fill = _cover, RenderTransform = _rotate, RenderTransformOrigin = new Point(0.5, 0.5), CacheMode = new BitmapCache() };
         var face = new Grid();
         face.Children.Add(cover);
         _oldCover.Fill = _oldCoverBrush; // the previous song's cover, fading out over the new one
         _oldCover.RenderTransform = _rotate;
         _oldCover.RenderTransformOrigin = new Point(0.5, 0.5);
+        _oldCover.CacheMode = new BitmapCache();
+        _thumb.RenderTransform = _thumbShift;
+        _ringFigure.Segments.Add(_ringArc);
+        _ringGeometry.Figures.Add(_ringFigure);
         face.Children.Add(_oldCover);
         face.Children.Add(_vinyl);
         face.Children.Add(_hole);
@@ -68,7 +77,9 @@ public sealed class Disc : Grid
         _ring.SetResourceReference(Shape.StrokeProperty, "ProgressBrush"); // Palette.Progress, set on the window
         _thumb.SetResourceReference(Shape.FillProperty, "ProgressBrush");
 
-        _clock = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(6)) { RepeatBehavior = RepeatBehavior.Forever }.CreateClock();
+        var spinAnim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(6)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(spinAnim, 30);
+        _clock = spinAnim.CreateClock();
         _rotate.ApplyAnimationClock(RotateTransform.AngleProperty, _clock);
         _clock.Controller!.Pause();
     }
@@ -210,11 +221,21 @@ public sealed class Disc : Grid
         double c = Width / 2, r = c - RingThickness / 2;
         double a = 2 * Math.PI * progress;
         var head = new Point(c + r * Math.Sin(a), c - r * Math.Cos(a));
-        _thumb.Margin = new Thickness(head.X - _thumb.Width / 2, head.Y - _thumb.Height / 2, 0, 0);
+        _thumbShift.X = head.X - _thumb.Width / 2;
+        _thumbShift.Y = head.Y - _thumb.Height / 2;
         if (progress <= 0) { _ring.Data = null; return; }
-        if (progress >= 0.999) { _ring.Data = new EllipseGeometry(new Point(c, c), r, r); return; }
-        var figure = new PathFigure { StartPoint = new Point(c, c - r) };
-        figure.Segments.Add(new ArcSegment(head, new Size(r, r), 0, progress > 0.5, SweepDirection.Clockwise, true));
-        _ring.Data = new PathGeometry(new[] { figure });
+        if (progress >= 0.999)
+        {
+            _fullRingGeometry.Center = new Point(c, c);
+            _fullRingGeometry.RadiusX = r;
+            _fullRingGeometry.RadiusY = r;
+            _ring.Data = _fullRingGeometry;
+            return;
+        }
+        _ringFigure.StartPoint = new Point(c, c - r);
+        _ringArc.Point = head;
+        _ringArc.Size = new Size(r, r);
+        _ringArc.IsLargeArc = progress > 0.5;
+        if (!ReferenceEquals(_ring.Data, _ringGeometry)) _ring.Data = _ringGeometry;
     }
 }

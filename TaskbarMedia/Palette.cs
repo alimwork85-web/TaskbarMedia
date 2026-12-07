@@ -165,6 +165,30 @@ public static class Motion
     }
 
     /// <summary>
+    /// Swaps <paramref name="brush"/> to <paramref name="next"/> with a crisp 3D-feel horizontal flip on <paramref name="host"/>.
+    /// </summary>
+    public static void FlipSwap(ImageBrush brush, UIElement host, ImageSource? next)
+    {
+        if (ReferenceEquals(brush.ImageSource, next)) return;
+        if (Reduced || brush.ImageSource == null || !host.IsVisible)
+        {
+            brush.ImageSource = next;
+            return;
+        }
+        if (host.RenderTransform is not ScaleTransform s || s.IsFrozen)
+            host.RenderTransform = s = new ScaleTransform();
+        host.RenderTransformOrigin = new Point(0.5, 0.5);
+
+        var collapse = To(0.02, 110, EaseOut);
+        collapse.Completed += (_, _) =>
+        {
+            brush.ImageSource = next;
+            s.BeginAnimation(ScaleTransform.ScaleXProperty, To(1, 180, EaseOut, 0.02));
+        };
+        s.BeginAnimation(ScaleTransform.ScaleXProperty, collapse);
+    }
+
+    /// <summary>
     /// Moves a progress value to <paramref name="to"/> in a straight line over <paramref name="ms"/> (the
     /// refresh interval), so it creeps instead of ticking. Jumps instead for big moves (over 3% of
     /// <paramref name="full"/>), any move back (a seek or a new song), or <paramref name="ms"/> = 0.
@@ -180,7 +204,9 @@ public static class Motion
             element.SetValue(property, to);
             return;
         }
-        target.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)));
+        var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms));
+        Timeline.SetDesiredFrameRate(anim, 15);
+        target.BeginAnimation(property, anim);
     }
 
     private static KeySpline Frozen(KeySpline k)

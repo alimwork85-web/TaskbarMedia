@@ -8,6 +8,8 @@ using Session = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
 namespace TaskbarMedia;
 
+public sealed record MediaSessionInfo(string SourceApp, string DisplayName, bool IsPlaying, bool IsSelected);
+
 public sealed record MediaState(
     bool HasSession,
     string Title,
@@ -37,6 +39,7 @@ public sealed class MediaService
     private readonly object _lock = new();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private Session? _session;
+    private string? _pinnedSessionId;
     private int _version;
 
     // Cover cache so play/pause toggles don't reload the thumbnail.
@@ -48,6 +51,9 @@ public sealed class MediaService
 
     /// <summary>The latest state, so windows created later (e.g. after Explorer restarts) start up to date.</summary>
     public MediaState Current { get; private set; } = MediaState.Empty;
+
+    /// <summary>All active GSMTC media sessions, for switching between players.</summary>
+    public IReadOnlyList<MediaSessionInfo> Sessions { get; private set; } = Array.Empty<MediaSessionInfo>();
 
     /// <summary>
     /// Connects to the media service. The connection can fail right after logon or when
@@ -71,6 +77,14 @@ public sealed class MediaService
         }
 
         _manager.CurrentSessionChanged += (_, _) => AttachCurrentSession();
+        _manager.SessionsChanged += (_, _) => AttachCurrentSession();
+        AttachCurrentSession();
+    }
+
+    /// <summary>Pins a specific media session by its SourceAppUserModelId and switches to it.</summary>
+    public void SelectSession(string sourceApp)
+    {
+        _pinnedSessionId = sourceApp;
         AttachCurrentSession();
     }
 
@@ -84,7 +98,24 @@ public sealed class MediaService
                 _session.PlaybackInfoChanged -= OnPlaybackInfoChanged;
             }
 
-            _session = _manager?.GetCurrentSession();
+            Session? chosen = null;
+            if (_pinnedSessionId != null && _manager != null)
+            {
+                try
+                {
+                    foreach (var s in _manager.GetSessions())
+                    {
+                        if (string.Equals(s.SourceAppUserModelId, _pinnedSessionId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            chosen = s;
+                            break;
+                        }
+                    }
+                }
+                catch (Exception) { }
+                if (chosen == null) _pinnedSessionId = null;
+            }
+            _session = chosen ?? _manager?.GetCurrentSession();
 
             if (_session != null)
             {
@@ -153,9 +184,49 @@ public sealed class MediaService
         // Drop stale results if a newer refresh started meanwhile.
         if (version == Volatile.Read(ref _version))
         {
+            Sessions = BuildSessions(session?.SourceAppUserModelId);
             Current = state;
             Updated?.Invoke(state);
         }
+    }
+
+    private IReadOnlyList<MediaSessionInfo> BuildSessions(string? activeAumid)
+    {
+        var manager = _manager;
+        if (manager == null) return Array.Empty<MediaSessionInfo>();
+        try
+        {
+            var list = new List<MediaSessionInfo>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in manager.GetSessions())
+            {
+                string id = s.SourceAppUserModelId ?? "";
+                if (id.Length == 0 || !seen.Add(id)) continue;
+                bool playing = false;
+                try { playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+                catch (Exception) { }
+                list.Add(new MediaSessionInfo(id, FriendlyAppName(id), playing,
+                    string.Equals(id, activeAumid, StringComparison.OrdinalIgnoreCase)));
+            }
+            return list;
+        }
+        catch (Exception)
+        {
+            return Array.Empty<MediaSessionInfo>();
+        }
+    }
+
+    private static string FriendlyAppName(string aumid)
+    {
+        int bang = aumid.IndexOf('!');
+        if (bang > 0)
+        {
+            int under = aumid.IndexOf('_');
+            string pkg = under > 0 && under < bang ? aumid[..under] : aumid[..bang];
+            int dot = pkg.LastIndexOf('.');
+            return dot >= 0 && dot + 1 < pkg.Length ? pkg[(dot + 1)..] : pkg;
+        }
+        return Path.GetFileNameWithoutExtension(aumid);
     }
 
     private static readonly Dictionary<string, System.Windows.Media.ImageSource?> AppIcons = new();

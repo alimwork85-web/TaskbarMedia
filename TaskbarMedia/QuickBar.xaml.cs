@@ -22,6 +22,8 @@ public partial class QuickBar : Window
     private Color? _paletteSource;
     private IntPtr _hwnd;
     private readonly DispatcherTimer _progressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _volHudTimer = new() { Interval = TimeSpan.FromMilliseconds(1200) };
+    private DateTime _hoverEnteredUtc = DateTime.MaxValue;
     private bool _playing;
 
     public QuickBar(MediaService media)
@@ -34,12 +36,17 @@ public partial class QuickBar : Window
         Root.BorderBrush = _palette.Edge;
         Root.Background = Palette.Surface(_background);
         Root.Tag = _background; // the cover tooltip is placed on Root and takes its background from here (App.xaml)
-        Root.RenderTransform = new TransformGroup { Children = { _enterScale, _enterSlide } };
+        VisualRoot.RenderTransform = new TransformGroup { Children = { _enterScale, _enterSlide } };
         _background.Color = _palette.Background;
         Foreground = _palette.Foreground;
         Resources["ProgressBrush"] = _palette.Progress;
         DiscCover.Hole = _background;
         _progressTimer.Tick += (_, _) => UpdateProgress();
+        _volHudTimer.Tick += (_, _) => { _volHudTimer.Stop(); VolumeHud.Visibility = Visibility.Collapsed; };
+
+        MouseEnter += (_, _) => _hoverEnteredUtc = DateTime.UtcNow;
+        MouseLeave += (_, _) => _hoverEnteredUtc = DateTime.MaxValue;
+        PreviewMouseWheel += OnMouseWheel;
 
         ApplyStyle();
         Apply(_media.Current);
@@ -75,32 +82,36 @@ public partial class QuickBar : Window
             Show();
         }
         bool appearing = !IsShown;
-        if (!IsShown && Settings.Style == "Ribbon")
+        if (!IsShown)
         {
-            Root.CornerRadius = new CornerRadius(12);
-            Root.Padding = new Thickness(10, 6, 10, 5);
-        }
-        else if (!IsShown)
-        {
-            // Pad the ends by half the height so the cover and buttons stay clear of the curve.
-            Root.Padding = new Thickness(8, 6, 8, 6);
-            UpdateLayout();
-            double radius = Root.ActualHeight / 2;
-            Root.CornerRadius = new CornerRadius(radius);
-            Root.Padding = new Thickness(Math.Max(8, radius * 0.5), 6, Math.Max(8, radius * 0.5), 6);
-            UpdateLayout();
+            if (Settings.PanelShape == "Capsule")
+            {
+                // Pad the ends by half the height so the cover and buttons stay clear of the curve.
+                Root.Padding = new Thickness(8, 6, 8, 6);
+                UpdateLayout();
+                double radius = Root.ActualHeight / 2;
+                Root.CornerRadius = new CornerRadius(radius);
+                Root.Padding = new Thickness(Math.Max(8, radius * 0.5), 6, Math.Max(8, radius * 0.5), 6);
+                UpdateLayout();
+            }
+            else
+            {
+                Root.CornerRadius = new CornerRadius(Settings.PanelShape == "Sharp" ? 6 : 14);
+                Root.Padding = new Thickness(10, 6, 10, EffectiveStyle == "Ribbon" ? 5 : 6);
+            }
         }
 
         Popups.Place(this, _hwnd, anchor, top);
+        if (!appearing) return; // the guard timer calls this only when needed; animate only a real appearance
+
         IsShown = true;
         TitleText.Running = ArtistText.Running = true;
         RefreshMotion();
 
-        if (!appearing) return; // the guard timer calls this every 500ms; animate only a real appearance
         BeginAnimation(OpacityProperty, Motion.To(1, 160, Motion.EaseOut));
         if (Motion.Reduced) return;
         // Grow from 0.96 and slide 4px out of the edge it hangs from.
-        Root.RenderTransformOrigin = new Point(0.5, top ? 0 : 1);
+        VisualRoot.RenderTransformOrigin = new Point(0.5, top ? 0 : 1);
         _enterScale.BeginAnimation(ScaleTransform.ScaleXProperty, Motion.To(1, 160, Motion.EaseOut, 0.96));
         _enterScale.BeginAnimation(ScaleTransform.ScaleYProperty, Motion.To(1, 160, Motion.EaseOut, 0.96));
         _enterSlide.BeginAnimation(TranslateTransform.YProperty, Motion.To(0, 160, Motion.EaseOut, top ? -4 : 4));
@@ -142,24 +153,50 @@ public partial class QuickBar : Window
         if (_lastState != null && Theme.PopupSource(_lastState.CoverColor) != _paletteSource) Apply(_lastState);
     }
 
-    /// <summary>Switches between the "Disc" and "Ribbon" looks (Settings.Style); the caller shows the bar again.</summary>
+    private static string EffectiveStyle => Settings.BarStyle == "Match" ? Settings.Style : Settings.BarStyle;
+
+    /// <summary>Switches the collapsed bar between Disc, Ribbon, and Minimal (matching the panel or overridden).</summary>
     internal void ApplyStyle()
     {
-        bool disc = Settings.Style == "Disc";
+        string style = EffectiveStyle;
+        bool disc = style == "Disc";
+        bool minimal = style == "Minimal";
         DiscCover.Visibility = disc ? Visibility.Visible : Visibility.Collapsed;
-        SquareCover.Visibility = ProgressLine.Visibility = disc ? Visibility.Collapsed : Visibility.Visible;
+        SquareCover.Visibility = disc ? Visibility.Collapsed : Visibility.Visible;
         ArtistText.Visibility = disc ? Visibility.Visible : Visibility.Collapsed;
+        ProgressLine.Visibility = (disc || minimal) ? Visibility.Collapsed : Visibility.Visible;
+        PrevButton.Visibility = NextButton.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
+        MinimalHalo.Visibility = minimal ? Visibility.Visible : Visibility.Collapsed;
         if (_lastState != null) Apply(_lastState);
         HideBar(instant: true); // shape and size are worked out again on the next show
     }
 
-    /// <summary>Spinning and the progress timer run only while the bar is on screen and something plays.</summary>
+    /// <summary>Spinning, halo, and the progress timer run only while the bar is on screen and something plays.</summary>
     private void RefreshMotion()
     {
         bool live = IsShown && _playing;
-        DiscCover.Spinning = live && Settings.Style == "Disc";
+        string style = EffectiveStyle;
+        DiscCover.Spinning = live && style == "Disc";
+        UpdateMinimalHalo(live && style == "Minimal");
         if (live) _progressTimer.Start(); else _progressTimer.Stop();
         UpdateProgress();
+    }
+
+    private void UpdateMinimalHalo(bool spin)
+    {
+        if (spin && !Motion.Reduced)
+        {
+            if (HaloRotate.HasAnimatedProperties) return;
+            var anim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(10)) { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(anim, 24);
+            HaloRotate.BeginAnimation(RotateTransform.AngleProperty, anim);
+        }
+        else if (HaloRotate.HasAnimatedProperties)
+        {
+            double cur = HaloRotate.Angle;
+            HaloRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            HaloRotate.Angle = cur;
+        }
     }
 
     private void UpdateProgress()
@@ -175,7 +212,7 @@ public partial class QuickBar : Window
 
     private void Apply(MediaState state)
     {
-        bool ribbon = Settings.Style == "Ribbon";
+        bool ribbon = EffectiveStyle == "Ribbon";
         TitleText.FadeTo(ribbon && state.Artist.Length > 0 && state.Title.Length > 0 ? state.Title + " — " + state.Artist : state.Title);
         ArtistText.FadeTo(state.Artist);
         Motion.CrossFade(CoverBrush, OldCoverBrush, OldCover, state.Cover ?? Disc.NoCoverSquare);
@@ -201,6 +238,22 @@ public partial class QuickBar : Window
         _playing = state.IsPlaying;
         RefreshMotion();
         if (!state.HasSession) HideBar();
+    }
+
+    private void OnMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (_hoverEnteredUtc == DateTime.MaxValue || (DateTime.UtcNow - _hoverEnteredUtc).TotalMilliseconds < 150)
+            return;
+        e.Handled = true;
+        var v = VolumeService.Adjust(e.Delta > 0 ? 0.05f : -0.05f, _lastState?.SourceApp, Settings.VolumeMode == "App");
+        VolumeHudGlyph.Text = v.Muted || v.Level <= 0.001f ? "\uE74F"
+            : v.Level < 0.34f ? "\uE993"
+            : v.Level < 0.67f ? "\uE994"
+            : "\uE995";
+        VolumeHudText.Text = $"{Math.Round(v.Level * 100)}%";
+        VolumeHud.Visibility = Visibility.Visible;
+        _volHudTimer.Stop();
+        _volHudTimer.Start();
     }
 
     private async void Prev_Click(object sender, RoutedEventArgs e) => await _media.PreviousAsync();

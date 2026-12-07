@@ -14,7 +14,7 @@
 
 <p align="center"><img src="assets/screenshots/demo.gif" alt="The capsule opens into the large panel on hover, then the song changes" width="720"></p>
 
-**Version 1.5.0** · Developer: **Ali Alhumedi** · © 2026 Ali Alhumedi
+**Version 1.6.0** · Developer: **Ali Alhumedi** · © 2026 Ali Alhumedi
 
 [English](#english) · [العربية](#العربية)
 
@@ -144,6 +144,14 @@ The EXE is about 25 MB because it carries the Windows media library (`Windows.Me
 - **Fullscreen** comes from `SHQueryUserNotificationState`: games (D3D) and presentation mode count directly; the "busy" state counts only when the window in front covers its whole screen, because transparent screen-sized overlays (screenshot tools and the like) also raise it.
 - **Tray icon** is a WinForms `NotifyIcon` and comes back by itself after Explorer restarts.
 - **A watch timer** every half second: fullscreen, Windows color, and re-placing the island after display changes.
+
+### What's new in 1.6.0
+
+- **Volume & Multi-Player Control:** Scroll on the capsule or use the large panel's slider and mute toggle (per-app WASAPI session with automatic master fallback). Switch between multiple active players right from the panel.
+- **Always-Pinned Mode & Smart Yield:** Pin the large panel permanently on screen while automatically yielding when fullscreen apps/games open.
+- **Expanded Designs & Corners:** 6 handcrafted panel designs (`Disc`, `Ribbon`, `Cassette`, `Wave`, `Card`, `Minimal`), unified collapsed bar styles (`Match`, `Disc`, `Ribbon`, `Minimal`), and 3 corner shapes (`Normal`, `Capsule`, `Sharp`).
+- **Live Music Features:** Sinusoidal `Squiggle` seekbar, 3D cover flip animation, live synced lyrics from `LRCLIB`, and real-time WASAPI loopback `Plasma` & `Orb` audio visualizers.
+- **Performance & Reliability:** Lower idle CPU usage, fixed hover-stick edge cases, and bounded lyrics disk cache.
 
 ### What's new in 1.5.0
 
@@ -298,6 +306,14 @@ dotnet publish TaskbarMedia/TaskbarMedia.csproj -c Release -r win-x64 --self-con
 - **ملء الشاشة** يُعرف من `SHQueryUserNotificationState`: الألعاب (D3D) ووضع العرض التقديمي يُحسبان مباشرة، أما حالة "مشغول" فلا تُحسب إلا إذا كانت النافذة الأمامية تغطي شاشتها كاملة، لأن الطبقات الشفافة بحجم الشاشة (أدوات التقاط الشاشة ونحوها) ترفعها أيضًا.
 - **أيقونة الـ tray** من `NotifyIcon` (WinForms)، وتعود وحدها بعد إعادة تشغيل Explorer.
 - **مؤقت متابعة** كل نصف ثانية: ملء الشاشة، ولون Windows، وإعادة وضع الجزيرة بعد تغيّر الشاشة.
+
+### الجديد في 1.6.0
+
+- **التحكم بالصوت وتعدد المشغّلات:** ارفع أو اخفض الصوت بعجلة الماوس على الكبسولة أو عبر شريط الصوت وكتم الصوت في اللوحة الكبيرة (لكل تطبيق أو للنظام)، مع تبديل فوري بين المشغّلات المفتوحة.
+- **تثبيت اللوحة الكبيرة دائماً:** خيار تثبيت اللوحة الكبيرة على الشاشة مع إخفاء تلقائي ذكي عند تشغيل الألعاب أو ملء الشاشة.
+- **تصاميم وزوايا موسّعة:** 6 تصاميم للوحة الكبيرة (`أسطوانة`، `شريط`، `كاسيت`، `موجة`، `بطاقة ألبوم`، `زجاج هادئ`)، وخيارات مطابقة لوضع الطي، و3 أشكال للزوايا (`عادي`، `كبسولة`، `هندسي`).
+- **مزايا موسيقية حية:** شريط تقدم متموج حي (`Squiggle`)، حركة قلب الغلاف، كلمات أغاني متزامنة من `LRCLIB`، وتفاعل صوتي حي (`بلازما` و`نبض`) عبر WASAPI Loopback.
+- **الأداء والاستقرار:** خفض استهلاك المعالج، إصلاح بقاء اللوحة مفتوحة في وضع التمرير، وتحديد حجم كاش الكلمات تلقائياً.
 
 ### الجديد في 1.5.0
 
